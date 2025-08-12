@@ -1,0 +1,1660 @@
+@model ksa_v4.Models.Order
+
+@{
+    ViewData["Title"] = $"تفاصيل الطلبية {Model.OrderNumber}";
+}
+
+<div class="orders-container">
+    <!-- شريط التنقل (Breadcrumb) -->
+    <nav class="breadcrumb-nav">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item">
+                <a href="@Url.Action("Index", "Home")">
+                    <i class="fas fa-home"></i>
+                    الصفحة الرئيسية
+                </a>
+            </li>
+            <li class="breadcrumb-item">
+                <a href="@Url.Action("Index", "Orders")">
+                    <i class="fas fa-shopping-cart"></i>
+                    الطلبيات
+                </a>
+            </li>
+            <li class="breadcrumb-item active">
+                <i class="fas fa-eye"></i>
+                تفاصيل الطلبية
+            </li>
+        </ol>
+    </nav>
+
+    <!-- هيدر داخل إطار بنفس تنسيق الصفحات السابقة -->
+    <div class="header-panel framed mb-3">
+        <h1 class="page-title m-0 page-title--with-meta">
+            <i class="fas fa-eye ms-2"></i>
+            تفاصيل الطلبية
+            <span class="title-meta">
+                <span class="meta-chip chip-number">
+                    <i class="fas fa-hashtag"></i>@Model.OrderNumber
+                </span>
+                <span class="meta-chip @(Model.OrderType == "parcel" ? "chip-parcel" : "chip-container")">
+                    <i class="fas @(Model.OrderType == "parcel" ? "fa-box" : "fa-boxes")"></i>
+                    @(Model.OrderType == "parcel" ? "طرد" : "حاوية")
+                </span>
+            </span>
+        </h1>
+
+        <div class="detail-item">
+            <label>تاريخ الإنشاء:</label>
+            <span>@Model.CreatedDate.ToString("dd/MM/yyyy HH:mm")</span>
+        </div>
+    </div>
+
+    <!-- قائمة البوليصات -->
+    <div class="details-card">
+        <div class="card-header">
+            <h3><i class="fas fa-list"></i> البوليصات المرتبطة</h3>
+            <button type="button" class="btn btn-success" onclick="addPolicy(@Model.Id)">
+                <i class="fas fa-plus"></i> إدراج بوليصة جديدة
+            </button>
+
+        </div>
+
+        @if (Model.Policies != null && Model.Policies.Any())
+        {
+            <div class="policies-table">
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>رقم البوليصة</th>
+                            <th>الوزن (كجم)</th>
+                            <th>الكمية</th>
+                            <th>تاريخ الوصول المتوقع</th>
+                            <th>تاريخ الوصول الفعلي</th>
+                            <th>رقم بوليصة التاجر</th>
+                            <th>الجهة المستلمة</th>
+                            <th>الحالة</th>
+                            <th>نوع المواد</th>
+                            <th>تاريخ الإدراج</th>
+                            <th>العمليات</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @foreach (var policy in Model.Policies.OrderByDescending(p => p.CreatedDate))
+                        {
+                            <tr>
+                                <td><strong class="policy-number">@policy.PolicyNumber</strong></td>
+                                <td>@policy.Weight.ToString("N2")</td>
+                                <td>@policy.Quantity</td>
+                                <td>@policy.ExpectedArrivalDate.ToString("dd/MM/yyyy")</td>
+                                <td>
+                                    @if (policy.ActualArrivalDate.HasValue)
+                                    {
+                                        <span class="actual-arrival-date">@policy.ActualArrivalDate.Value.ToString("dd/MM/yyyy")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">لم يصل بعد</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (!string.IsNullOrEmpty(policy.MerchantPolicyNumber))
+                                    {
+                                        <span class="merchant-policy-number">@policy.MerchantPolicyNumber</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">غير محدد</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (!string.IsNullOrEmpty(policy.RecipientEntity))
+                                    {
+                                        <span class="recipient-entity">@policy.RecipientEntity</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">غير محدد</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (policy.HasArrived)
+                                    {
+                                        if (policy.ActualArrivalDate.HasValue && policy.ActualArrivalDate.Value <= policy.ExpectedArrivalDate)
+                                        {
+                                            <span class="badge bg-success">وصل في الموعد</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-warning">وصل متأخر (@policy.DelayDays أيام)</span>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        if (DateTime.Now > policy.ExpectedArrivalDate)
+                                        {
+                                            <span class="badge bg-danger">متأخر</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-info">في الانتظار</span>
+                                        }
+                                    }
+
+                                    @* عرض حالة الناقل *@
+                                    @if (policy.HasCarrierArrangement)
+                                    {
+                                        <span class="badge bg-primary ms-1">
+                                            <i class="fas fa-truck"></i> تم ترتيب النقل
+                                        </span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (!string.IsNullOrEmpty(policy.MaterialType))
+                                    {
+                                        <span class="material-type">@policy.MaterialType</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">غير محدد</span>
+                                    }
+                                </td>
+                                <td>@policy.CreatedDate.ToString("dd/MM/yyyy")</td>
+                                <td>
+                                    <div class="btn-group" role="group">
+                                        <button class="btn btn-sm @(policy.HasArrived ? "btn-warning" : "btn-primary")"
+                                                onclick="registerArrival(@policy.Id)"
+                                                title="@(policy.HasArrived ? "تعديل بيانات الوصول" : "تسجيل الوصول")">
+                                            <i class="fas @(policy.HasArrived ? "fa-edit" : "fa-ship")"></i>
+                                        </button>
+
+                                        @if (policy.HasArrived)
+                                        {
+                                            @if (policy.HasCarrierArrangement)
+                                            {
+                                                <!-- زر عرض/تعديل بيانات الناقل -->
+                                                <button class="btn btn-sm btn-info"
+                                                        onclick="viewCarrierDetails(@policy.Id)"
+                                                        title="عرض بيانات الناقل">
+                                                    <i class="fas fa-eye"></i>
+                                                </button>
+                                                <button class="btn btn-sm btn-warning"
+                                                        onclick="arrangeDelivery(@policy.Id, '@policy.PolicyNumber')"
+                                                        title="تعديل بيانات الناقل">
+                                                    <i class="fas fa-truck-loading"></i>
+                                                </button>
+                                            }
+                                            else
+                                            {
+                                                <!-- زر ترتيب النقل -->
+                                                <button class="btn btn-sm btn-success"
+                                                        onclick="arrangeDelivery(@policy.Id, '@policy.PolicyNumber')"
+                                                        title="ترتيب النقل">
+                                                    <i class="fas fa-truck"></i>
+                                                </button>
+                                            }
+                                        }
+
+                                        <button class="btn btn-sm btn-danger"
+                                                onclick="deletePolicy(@policy.Id, '@policy.PolicyNumber')"
+                                                title="حذف البوليصة">
+                                            <i class="fas fa-trash-alt"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="no-policies">
+                <div class="empty-state">
+                    <i class="fas fa-file-contract fa-3x"></i>
+                    <h4>لا توجد بوليصات</h4>
+                    <p>لم يتم إدراج أي بوليصات لهذه الطلبية بعد</p>
+                    <button class="btn btn-success" onclick="addPolicy(@Model.Id)">
+                        <i class="fas fa-plus"></i>
+                        إضافة بوليصة الآن
+                    </button>
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- زر إغلاق -->
+    <div class="action-buttons">
+        <a asp-controller="Orders" asp-action="List" class="btn btn-back">
+            <i class="fa-solid fa-xmark"></i>
+            اغلاق
+        </a>
+    </div>
+</div>
+
+<!-- مودال إدراج البوليصة -->
+<div class="modal fade" id="addPolicyModal" tabindex="-1" aria-labelledby="addPolicyModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="addPolicyModalLabel">
+                    <i class="fas fa-file-contract"></i>
+                    إدراج بوليصة للطلبية
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+            </div>
+            <form id="policyForm">
+                @Html.AntiForgeryToken()
+                <div class="modal-body">
+                    <!-- معلومات الطلبية (قراءة فقط) -->
+                    <div class="order-info-section">
+                        <h6 class="section-title">
+                            <i class="fas fa-info-circle"></i>
+                            معلومات الطلبية
+                        </h6>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label>رقم الطلبية</label>
+                                    <input type="text" class="form-control" value="@Model.OrderNumber" readonly>
+                                    <input type="hidden" id="orderId" value="@Model.Id">
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label>نوع الطلبية</label>
+                                    <input type="text" class="form-control" value="@(Model.OrderType == "parcel" ? "طرد" : "حاوية")" readonly>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- بيانات البوليصة -->
+                    <div class="policy-data-section">
+                        <h6 class="section-title">
+                            <i class="fas fa-clipboard-list"></i>
+                            بيانات البوليصة
+                        </h6>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label for="policyNumber">رقم البوليصة <span class="required">*</span></label>
+                                    <input type="text" id="policyNumber" class="form-control" placeholder="أدخل رقم البوليصة" oninput="formatPolicyNumber(this)" required>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label for="weight">الوزن (كجم) <span class="required">*</span></label>
+                                    <input type="number" id="weight" class="form-control" placeholder="أدخل الوزن بالكيلوجرام" step="0.01" min="0" required>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label for="quantity">العدد <span class="required">*</span></label>
+                                    <input type="number" id="quantity" class="form-control" placeholder="أدخل العدد" min="1" required>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label for="expectedArrival">تاريخ الوصول المتوقع <span class="required">*</span></label>
+                                    <input type="date" id="expectedArrival" class="form-control" required>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-12">
+                                <div class="form-group">
+                                    <label for="materialType">نوع المواد (اختياري)</label>
+                                    <textarea id="materialType" class="form-control" rows="3" placeholder="أدخل نوع المواد أو وصف البضائع (اختياري)"></textarea>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-12">
+                                <div class="form-group">
+                                    <label for="recipientEntity">الجهة المستلمة (اختياري)</label>
+                                    <input type="text" id="recipientEntity" class="form-control" placeholder="أدخل اسم الجهة أو الشخص المستلم (اختياري)">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        <i class="fas fa-times"></i>
+                        إلغاء
+                    </button>
+                    <button type="submit" class="btn btn-success">
+                        <i class="fas fa-save"></i>
+                        حفظ البوليصة
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- مودال تسجيل الوصول -->
+<div class="modal fade" id="arrivalModal" tabindex="-1" aria-labelledby="arrivalModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="arrivalModalLabel">
+                    <i class="fas fa-ship"></i>
+                    تسجيل وصول البوليصة
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+            </div>
+            <form id="arrivalForm">
+                @Html.AntiForgeryToken()
+                <div class="modal-body">
+                    <!-- معلومات الطلبية والبوليصة -->
+                    <div class="arrival-info-section">
+                        <h6 class="section-title">
+                            <i class="fas fa-info-circle"></i>
+                            بيانات الشحنة
+                        </h6>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="info-card">
+                                    <h6>معلومات الطلبية</h6>
+                                    <div class="info-item">
+                                        <span class="label">رقم الطلبية:</span>
+                                        <span id="modalOrderNumber" class="value"></span>
+                                    </div>
+                                    <div class="info-item">
+                                        <span class="label">نوع الطلبية:</span>
+                                        <span id="modalOrderType" class="value"></span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="info-card">
+                                    <h6>معلومات البوليصة</h6>
+                                    <div class="info-item">
+                                        <span class="label">رقم البوليصة:</span>
+                                        <span id="modalPolicyNumber" class="value"></span>
+                                    </div>
+                                    <div class="info-item">
+                                        <span class="label">الوزن:</span>
+                                        <span id="modalWeight" class="value"></span>
+                                    </div>
+                                    <div class="info-item">
+                                        <span class="label">الكمية:</span>
+                                        <span id="modalQuantity" class="value"></span>
+                                    </div>
+                                    <div class="info-item">
+                                        <span class="label">تاريخ الوصول المتوقع:</span>
+                                        <span id="modalExpectedDate" class="value"></span>
+                                    </div>
+                                    <div class="info-item" id="actualArrivalInfo" style="display: none;">
+                                        <span class="label">تاريخ الوصول الفعلي:</span>
+                                        <span id="modalActualDate" class="value" style="color: #28a745; font-weight: bold;"></span>
+                                    </div>
+                                    <div class="info-item" id="recipientEntityInfo" style="display: none;">
+                                        <span class="label">الجهة المستلمة:</span>
+                                        <span id="modalRecipientEntity" class="value" style="color: #6f42c1; font-weight: 500;"></span>
+                                    </div>
+                                    <!-- نوع المواد -->
+                                    <div class="info-item" id="materialTypeInfo" style="display: none;">
+                                        <span class="label">نوع المواد:</span>
+                                        <span id="modalMaterialType" class="value" style="color:#2c3e50;"></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- تسجيل الوصول -->
+                    <div class="arrival-form-section">
+                        <h6 class="section-title">
+                            <i class="fas fa-calendar-check"></i>
+                            تسجيل الوصول الفعلي
+                        </h6>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label for="actualArrivalDate">تاريخ الوصول الفعلي <span class="required">*</span></label>
+                                    <input type="date" id="actualArrivalDate" class="form-control" required>
+                                    <input type="hidden" id="arrivalPolicyId">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label for="merchantPolicyNumber">رقم بوليصة التاجر (اختياري)</label>
+                                    <input type="text" id="merchantPolicyNumber" class="form-control" placeholder="أدخل رقم بوليصة التاجر">
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label for="recipientEntityEdit">الجهة المستلمة (اختياري)</label>
+                                    <input type="text" id="recipientEntityEdit" class="form-control" placeholder="أدخل اسم الجهة أو الشخص المستلم">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-12">
+                                <div class="form-group">
+                                    <label for="arrivalNotes">ملاحظات (اختياري)</label>
+                                    <textarea id="arrivalNotes" class="form-control" rows="3" placeholder="أدخل أي ملاحظات حول الوصول"></textarea>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        <i class="fas fa-times"></i>
+                        إلغاء
+                    </button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-check"></i>
+                        تسجيل الوصول
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- مودال ترتيب الناقل -->
+<div class="modal fade" id="carrierModal" tabindex="-1" aria-labelledby="carrierModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title" id="carrierModalLabel">
+                    <i class="fas fa-truck"></i>
+                    ترتيب النقل مع الناقل
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+            </div>
+            <form id="carrierForm">
+                @Html.AntiForgeryToken()
+                <div class="modal-body">
+                    <!-- معلومات البوليصة (للقراءة فقط) -->
+                    <div class="carrier-info-section">
+                        <h6 class="section-title">
+                            <i class="fas fa-info-circle"></i>
+                            معلومات الشحنة
+                        </h6>
+                        <div class="info-card readonly-info">
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="info-item">
+                                        <span class="label">رقم الطلبية:</span>
+                                        <span id="carrierOrderNumber" class="value"></span>
+                                    </div>
+                                    <div class="info-item">
+                                        <span class="label">نوع الطلبية:</span>
+                                        <span id="carrierOrderType" class="value"></span>
+                                    </div>
+                                    <div class="info-item">
+                                        <span class="label">رقم البوليصة:</span>
+                                        <span id="carrierPolicyNumber" class="value"></span>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="info-item">
+                                        <span class="label">الجهة المستلمة:</span>
+                                        <span id="carrierRecipientEntity" class="value"></span>
+                                    </div>
+                                    <div class="info-item">
+                                        <span class="label">نوع المواد:</span>
+                                        <span id="carrierMaterialType" class="value"></span>
+                                    </div>
+                                    <div class="info-item">
+                                        <span class="label">رقم بوليصة التاجر:</span>
+                                        <span id="carrierMerchantPolicyNumber" class="value"></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- بيانات الناقل (للإدخال) -->
+                    <div class="carrier-form-section">
+                        <h6 class="section-title">
+                            <i class="fas fa-shipping-fast"></i>
+                            بيانات الناقل والتسليم
+                        </h6>
+                        <div class="row">
+                            <div class="col-12">
+                                <div class="form-group">
+                                    <label for="carrierName">اسم الناقل <span class="required">*</span></label>
+                                    <input type="text" id="carrierName" class="form-control"
+                                           placeholder="أدخل اسم الناقل أو شركة النقل" required>
+                                    <input type="hidden" id="carrierPolicyId">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label for="transferDate">تاريخ الترحيل <span class="required">*</span></label>
+                                    <input type="date" id="transferDate" class="form-control" required>
+                                    <small class="form-text text-muted">تاريخ بدء النقل من المخزن</small>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label for="deliveryDate">تاريخ التسليم <span class="required">*</span></label>
+                                    <input type="date" id="deliveryDate" class="form-control" required>
+                                    <small class="form-text text-muted">تاريخ التسليم المتوقع للعميل</small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-12">
+                                <div class="form-group">
+                                    <label for="carrierNotes">ملاحظات (اختياري)</label>
+                                    <textarea id="carrierNotes" class="form-control" rows="3"
+                                              placeholder="أدخل أي ملاحظات حول عملية النقل (اختياري)"></textarea>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- رسالة تنبيه في حالة وجود بيانات سابقة -->
+                    <div id="carrierExistingAlert" class="alert alert-info" style="display: none;">
+                        <i class="fas fa-info-circle"></i>
+                        توجد بيانات ناقل مسجلة مسبقاً لهذه البوليصة. سيتم تحديث البيانات عند الحفظ.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        <i class="fas fa-times"></i>
+                        إلغاء
+                    </button>
+                    <button type="submit" class="btn btn-success">
+                        <i class="fas fa-save"></i>
+                        حفظ بيانات الناقل
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- مودال عرض تفاصيل الناقل -->
+<div class="modal fade" id="viewCarrierModal" tabindex="-1" aria-labelledby="viewCarrierModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title" id="viewCarrierModalLabel">
+                    <i class="fas fa-truck-moving"></i>
+                    تفاصيل ترتيب النقل
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+            </div>
+            <div class="modal-body">
+                <!-- معلومات البوليصة -->
+                <div class="details-section">
+                    <h6 class="section-title">
+                        <i class="fas fa-file-invoice"></i>
+                        معلومات البوليصة
+                    </h6>
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="detail-view-item">
+                                <label>رقم الطلبية:</label>
+                                <span id="viewOrderNumber"></span>
+                            </div>
+                            <div class="detail-view-item">
+                                <label>رقم البوليصة:</label>
+                                <span id="viewPolicyNumber"></span>
+                            </div>
+                            <div class="detail-view-item">
+                                <label>نوع الطلبية:</label>
+                                <span id="viewOrderType"></span>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="detail-view-item">
+                                <label>الجهة المستلمة:</label>
+                                <span id="viewRecipientEntity"></span>
+                            </div>
+                            <div class="detail-view-item">
+                                <label>نوع المواد:</label>
+                                <span id="viewMaterialType"></span>
+                            </div>
+                            <div class="detail-view-item">
+                                <label>رقم بوليصة التاجر:</label>
+                                <span id="viewMerchantPolicyNumber"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- معلومات الناقل -->
+                <div class="details-section">
+                    <h6 class="section-title">
+                        <i class="fas fa-shipping-fast"></i>
+                        معلومات الناقل والتسليم
+                    </h6>
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="detail-view-item">
+                                <label>اسم الناقل:</label>
+                                <span id="viewCarrierName" class="text-primary fw-bold"></span>
+                            </div>
+                            <div class="detail-view-item">
+                                <label>تاريخ الترحيل:</label>
+                                <span id="viewTransferDate"></span>
+                            </div>
+                            <div class="detail-view-item">
+                                <label>تاريخ التسليم المتوقع:</label>
+                                <span id="viewDeliveryDate"></span>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="detail-view-item">
+                                <label>حالة التسليم:</label>
+                                <span id="viewDeliveryStatus"></span>
+                            </div>
+                            <div class="detail-view-item">
+                                <label>الأيام المتبقية:</label>
+                                <span id="viewRemainingDays"></span>
+                            </div>
+                            <div class="detail-view-item">
+                                <label>تاريخ التسجيل:</label>
+                                <span id="viewCreatedDate"></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row" id="viewNotesRow" style="display: none;">
+                        <div class="col-12">
+                            <div class="detail-view-item">
+                                <label>ملاحظات:</label>
+                                <div id="viewNotes" class="notes-box"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- شريط التقدم للتسليم -->
+                <div class="delivery-progress-section">
+                    <h6 class="section-title">
+                        <i class="fas fa-tasks"></i>
+                        مراحل التسليم
+                    </h6>
+                    <div class="progress-timeline">
+                        <div class="timeline-item completed">
+                            <div class="timeline-icon">
+                                <i class="fas fa-check"></i>
+                            </div>
+                            <div class="timeline-content">
+                                <h6>وصول البضاعة</h6>
+                                <small id="arrivalDateTimeline"></small>
+                            </div>
+                        </div>
+                        <div class="timeline-item" id="transferTimelineItem">
+                            <div class="timeline-icon">
+                                <i class="fas fa-truck-loading"></i>
+                            </div>
+                            <div class="timeline-content">
+                                <h6>الترحيل</h6>
+                                <small id="transferDateTimeline"></small>
+                            </div>
+                        </div>
+                        <div class="timeline-item" id="deliveryTimelineItem">
+                            <div class="timeline-icon">
+                                <i class="fas fa-box-check"></i>
+                            </div>
+                            <div class="timeline-content">
+                                <h6>التسليم</h6>
+                                <small id="deliveryDateTimeline"></small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-warning" onclick="editCarrierFromView()">
+                    <i class="fas fa-edit"></i>
+                    تعديل البيانات
+                </button>
+                <button type="button" class="btn btn-danger" onclick="printCarrierDetails()">
+                    <i class="fas fa-print"></i>
+                    طباعة
+                </button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times"></i>
+                    إغلاق
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+@section Styles {
+    <!-- تنسيق مشترك للهيدر/النمط العام -->
+    <link href="~/css/orders/shared-theme.css" rel="stylesheet" />
+    <link href="~/css/orders/create.css" rel="stylesheet" />
+    <!-- ملف CSS المنفصل لهذه الصفحة -->
+    <link href="~/css/orders/order-details.css" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
+}
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+    <script>
+        // متغير عام لحفظ معرف البوليصة الحالي
+        let currentViewPolicyId = null;
+
+        // RTL لرسائل SweetAlert
+        const swalRtlStyle = `
+            .swal-rtl { direction: rtl; text-align: right; }
+            .swal2-html-container { direction: rtl; text-align: right; }
+            .truck-bounce {
+                display: inline-block;
+                transform-origin: center bottom;
+                animation: none;
+            }
+            .readonly-info { background: #f8f9fa; border: 2px solid #dee2e6; }
+            .carrier-info-section, .carrier-form-section { margin-bottom: 25px; }
+            .carrier-form-section .form-control { border: 2px solid #28a745; }
+            .carrier-form-section .form-control:focus {
+                border-color: #1e7e34;
+                box-shadow: 0 0 0 0.2rem rgba(40, 167, 69, 0.25);
+            }
+            #carrierExistingAlert { margin-top: 15px; }
+            .form-text { font-size: 0.85rem; color: #6c757d; margin-top: 0.25rem; }
+            .detail-view-item {
+                display: flex; justify-content: space-between;
+                padding: 10px; background: #f8f9fa;
+                border-radius: 5px; margin-bottom: 10px;
+            }
+            .detail-view-item label { font-weight: 600; color: #6c757d; }
+            .detail-view-item span { font-weight: 500; color: #2c3e50; }
+            .notes-box {
+                background: #fff; border: 1px solid #dee2e6;
+                border-radius: 5px; padding: 10px;
+                margin-top: 5px; white-space: pre-wrap;
+            }
+            .details-section { margin-bottom: 25px; }
+            .delivery-progress-section { margin-top: 20px; }
+            .progress-timeline {
+                display: flex; justify-content: space-between;
+                position: relative; padding: 20px 0;
+            }
+            .progress-timeline::before {
+                content: ''; position: absolute; top: 35px;
+                left: 10%; right: 10%; height: 2px; background: #dee2e6;
+            }
+            .timeline-item { flex: 1; text-align: center; position: relative; }
+            .timeline-icon {
+                width: 50px; height: 50px; border-radius: 50%;
+                background: #e9ecef; color: #6c757d;
+                display: flex; align-items: center; justify-content: center;
+                margin: 0 auto 10px; position: relative; z-index: 1;
+            }
+            .timeline-item.completed .timeline-icon { background: #28a745; color: white; }
+            .timeline-item.active .timeline-icon {
+                background: #ffc107; color: white;
+                animation: pulse 2s infinite;
+            }
+            .timeline-item.pending .timeline-icon { background: #6c757d; color: white; }
+            @keyframes pulse {
+                0% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0.7); }
+                70% { box-shadow: 0 0 0 10px rgba(255, 193, 7, 0); }
+                100% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0); }
+            }
+            .timeline-content h6 { margin: 0; color: #2c3e50; font-size: 0.9rem; }
+            .timeline-content small { color: #6c757d; font-size: 0.8rem; }
+        `;
+        const styleSheet = document.createElement('style');
+        styleSheet.innerText = swalRtlStyle;
+        document.head.appendChild(styleSheet);
+
+        // تأثير بسيط للشاحنة
+        function animateTruck() {
+            const truckIcon = document.querySelector('.fa-truck');
+            if (truckIcon) {
+                let position = 0;
+                const interval = setInterval(() => {
+                    position += 2;
+                    truckIcon.style.transform = `translateY(${Math.sin(position * 0.1) * 3}px)`;
+                    if (position > 100) {
+                        clearInterval(interval);
+                        truckIcon.style.transform = 'translateY(0px)';
+                    }
+                }, 50);
+            }
+        }
+
+        // === وظائف إدارة البوليصات ===
+
+        // فتح مودال إضافة بوليصة
+        function addPolicy(orderId) {
+            document.getElementById('policyForm').reset();
+            const modal = new bootstrap.Modal(document.getElementById('addPolicyModal'));
+            modal.show();
+        }
+
+        // تنسيق رقم البوليصة
+        function formatPolicyNumber(input) {
+            let value = input.value.replace(/[\u0600-\u06FF\u0750-\u077F]/g, '');
+            value = value.toUpperCase();
+            input.value = value;
+        }
+
+        // حفظ بيانات البوليصة
+        function savePolicyData(orderId, policyNumber, weight, quantity, expectedArrival, materialType, recipientEntity) {
+            Swal.fire({
+                title: 'جاري حفظ البوليصة...',
+                allowOutsideClick: false,
+                didOpen: () => Swal.showLoading()
+            });
+
+            const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+
+            fetch('@Url.Action("AddPolicy", "Orders")', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'RequestVerificationToken': token
+                },
+                body: `__RequestVerificationToken=${encodeURIComponent(token)}&orderId=${orderId}&policyNumber=${encodeURIComponent(policyNumber)}&weight=${weight}&quantity=${quantity}&expectedArrival=${encodeURIComponent(expectedArrival)}&materialType=${encodeURIComponent(materialType)}&recipientEntity=${encodeURIComponent(recipientEntity)}`
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    const modal = bootstrap.Modal.getInstance(document.getElementById('addPolicyModal'));
+                    modal.hide();
+
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'تم حفظ البوليصة بنجاح!',
+                        text: `تم إدراج البوليصة رقم: ${policyNumber}`,
+                        confirmButtonText: 'موافق',
+                        confirmButtonColor: '#28a745'
+                    }).then(() => location.reload());
+                } else {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'خطأ في الحفظ',
+                        text: data.message,
+                        confirmButtonText: 'موافق'
+                    });
+                }
+            })
+            .catch(() => {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'خطأ في الحفظ',
+                    text: 'حدث خطأ أثناء حفظ البوليصة. يرجى المحاولة مرة أخرى.',
+                    confirmButtonText: 'موافق'
+                });
+            });
+        }
+
+        // حفظ البوليصة - معالج النموذج
+        document.getElementById('policyForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+
+            const orderId = document.getElementById('orderId').value;
+            const policyNumber = document.getElementById('policyNumber').value.trim();
+            const weight = document.getElementById('weight').value;
+            const quantity = document.getElementById('quantity').value;
+            const expectedArrival = document.getElementById('expectedArrival').value;
+            const materialType = document.getElementById('materialType').value.trim();
+            const recipientEntity = document.getElementById('recipientEntity').value.trim();
+
+            if (!policyNumber || !weight || !quantity || !expectedArrival) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'خطأ في البيانات',
+                    text: 'يرجى ملء جميع الحقول المطلوبة',
+                    confirmButtonText: 'موافق'
+                });
+                return;
+            }
+
+            Swal.fire({
+                title: 'تأكيد حفظ البوليصة',
+                html: `
+                    <div style="text-align: right; padding: 15px;">
+                        <h5 style="color: #2c3e50; margin-bottom: 15px;">تفاصيل البوليصة:</h5>
+                        <div style="background: #f8f9fa; padding: 10px; border-radius: 5px; margin-bottom: 8px;">
+                            <strong>رقم البوليصة:</strong> ${policyNumber}
+                        </div>
+                        <div style="background: #f8f9fa; padding: 10px; border-radius: 5px; margin-bottom: 8px;">
+                            <strong>الوزن:</strong> ${weight} كجم
+                        </div>
+                        <div style="background: #f8f9fa; padding: 10px; border-radius: 5px; margin-bottom: 8px;">
+                            <strong>العدد:</strong> ${quantity}
+                        </div>
+                        <div style="background: #f8f9fa; padding: 10px; border-radius: 5px; margin-bottom: 8px;">
+                            <strong>تاريخ الوصول المتوقع:</strong> ${expectedArrival}
+                        </div>
+                        ${materialType ? `<div style="background: #f8f9fa; padding: 10px; border-radius: 5px;">
+                            <strong>نوع المواد:</strong> ${materialType}
+                        </div>` : ''}
+                        ${recipientEntity ? `<div style="background: #f8f9fa; padding: 10px; border-radius: 5px; margin-top:8px;">
+                            <strong>الجهة المستلمة:</strong> ${recipientEntity}
+                        </div>` : ''}
+                    </div>
+                `,
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#28a745',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'تأكيد الحفظ',
+                cancelButtonText: 'إلغاء',
+                customClass: { popup: 'swal-rtl' }
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    savePolicyData(orderId, policyNumber, weight, quantity, expectedArrival, materialType, recipientEntity);
+                }
+            });
+        });
+
+        // === وظائف تسجيل الوصول ===
+
+        // فتح مودال تسجيل/تعديل الوصول
+        function registerArrival(policyId) {
+            fetch(`@Url.Action("GetPolicyDetails", "Orders")?policyId=${policyId}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.success) {
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'خطأ',
+                            text: data.message
+                        });
+                        return;
+                    }
+
+                    const p = data.policy;
+
+                    document.getElementById('arrivalPolicyId').value = p.id;
+                    document.getElementById('modalOrderNumber').textContent = p.order.orderNumber;
+                    document.getElementById('modalOrderType').textContent = p.order.orderType;
+                    document.getElementById('modalPolicyNumber').textContent = p.policyNumber;
+                    document.getElementById('modalWeight').textContent = p.weight + ' كجم';
+                    document.getElementById('modalQuantity').textContent = p.quantity;
+                    document.getElementById('modalExpectedDate').textContent = new Date(p.expectedArrivalDate).toLocaleDateString('en-GB');
+
+                    const actualInfo = document.getElementById('actualArrivalInfo');
+                    if (p.actualArrivalDate) {
+                        actualInfo.style.display = 'flex';
+                        document.getElementById('modalActualDate').textContent = new Date(p.actualArrivalDate).toLocaleDateString('en-GB');
+                    } else {
+                        actualInfo.style.display = 'none';
+                    }
+
+                    const recipientInfo = document.getElementById('recipientEntityInfo');
+                    if (p.recipientEntity) {
+                        recipientInfo.style.display = 'flex';
+                        document.getElementById('modalRecipientEntity').textContent = p.recipientEntity;
+                    } else {
+                        recipientInfo.style.display = 'none';
+                    }
+
+                    const materialInfo = document.getElementById('materialTypeInfo');
+                    if (p.materialType) {
+                        materialInfo.style.display = 'flex';
+                        document.getElementById('modalMaterialType').textContent = p.materialType;
+                    } else {
+                        materialInfo.style.display = 'none';
+                    }
+
+                    document.getElementById('merchantPolicyNumber').value = p.merchantPolicyNumber || '';
+                    document.getElementById('recipientEntityEdit').value = p.recipientEntity || '';
+
+                    const modalTitle = document.getElementById('arrivalModalLabel');
+                    const submitButton = document.querySelector('#arrivalForm button[type="submit"]');
+
+                    if (p.hasArrived) {
+                        modalTitle.innerHTML = '<i class="fas fa-edit"></i> تعديل بيانات الوصول';
+                        submitButton.innerHTML = '<i class="fas fa-save"></i> حفظ التعديلات';
+                        submitButton.className = 'btn btn-warning';
+                        document.getElementById('actualArrivalDate').value =
+                            p.actualArrivalDate ? new Date(p.actualArrivalDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+                    } else {
+                        modalTitle.innerHTML = '<i class="fas fa-ship"></i> تسجيل وصول البوليصة';
+                        submitButton.innerHTML = '<i class="fas fa-check"></i> تسجيل الوصول';
+                        submitButton.className = 'btn btn-primary';
+                        document.getElementById('actualArrivalDate').value = new Date().toISOString().split('T')[0];
+                    }
+
+                    document.getElementById('arrivalNotes').value = '';
+
+                    new bootstrap.Modal(document.getElementById('arrivalModal')).show();
+                })
+                .catch(() => Swal.fire({
+                    icon: 'error',
+                    title: 'خطأ',
+                    text: 'حدث خطأ أثناء جلب بيانات البوليصة'
+                }));
+        }
+
+        // إرسال نموذج تسجيل/تعديل الوصول
+        document.getElementById('arrivalForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+
+            const policyId = document.getElementById('arrivalPolicyId').value;
+            const actualArrivalDate = document.getElementById('actualArrivalDate').value;
+            const merchantPolicyNumber = document.getElementById('merchantPolicyNumber').value.trim();
+            const recipientEntity = document.getElementById('recipientEntityEdit').value.trim();
+            const arrivalNotes = document.getElementById('arrivalNotes').value.trim();
+
+            if (!actualArrivalDate) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'خطأ في البيانات',
+                    text: 'يرجى اختيار تاريخ الوصول الفعلي',
+                    confirmButtonText: 'موافق'
+                });
+                return;
+            }
+
+            const submitButton = document.querySelector('#arrivalForm button[type="submit"]');
+            const isEdit = submitButton.textContent.includes('حفظ التعديلات');
+            const actionText = isEdit ? 'تعديل' : 'تسجيل';
+
+            Swal.fire({
+                title: `تأكيد ${actionText} الوصول`,
+                html: `
+                    <div style="text-align: right; padding: 15px;">
+                        <h5 style="color: #2c3e50; margin-bottom: 15px;">تأكيد بيانات الوصول:</h5>
+                        <div style="background: #f8f9fa; padding: 10px; border-radius: 5px; margin-bottom: 8px;">
+                            <strong>تاريخ الوصول:</strong> ${new Date(actualArrivalDate).toLocaleDateString('en-GB')}
+                        </div>
+                        ${merchantPolicyNumber ? `<div style="background: #f8f9fa; padding: 10px; border-radius: 5px; margin-bottom: 8px;">
+                            <strong>رقم بوليصة التاجر:</strong> ${merchantPolicyNumber}
+                        </div>` : ''}
+                        ${recipientEntity ? `<div style="background: #f8f9fa; padding: 10px; border-radius: 5px; margin-bottom: 8px;">
+                            <strong>الجهة المستلمة:</strong> ${recipientEntity}
+                        </div>` : ''}
+                        ${arrivalNotes ? `<div style="background: #f8f9fa; padding: 10px; border-radius: 5px;">
+                            <strong>ملاحظات:</strong> ${arrivalNotes}
+                        </div>` : ''}
+                    </div>
+                `,
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: isEdit ? '#ffc107' : '#007bff',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: `تأكيد ${actionText}`,
+                cancelButtonText: 'إلغاء',
+                customClass: { popup: 'swal-rtl' }
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    saveArrivalData(policyId, actualArrivalDate, merchantPolicyNumber, arrivalNotes, recipientEntity, isEdit);
+                }
+            });
+        });
+
+        function saveArrivalData(policyId, actualArrivalDate, merchantPolicyNumber, notes, recipientEntity, isEdit) {
+            const actionText = isEdit ? 'تعديل' : 'تسجيل';
+
+            Swal.fire({
+                title: `جاري ${actionText} الوصول...`,
+                allowOutsideClick: false,
+                didOpen: () => Swal.showLoading()
+            });
+
+            const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+
+            fetch('@Url.Action("RegisterArrival", "Orders")', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'RequestVerificationToken': token
+                },
+                body: `__RequestVerificationToken=${encodeURIComponent(token)}&policyId=${policyId}&actualArrivalDate=${encodeURIComponent(actualArrivalDate)}&merchantPolicyNumber=${encodeURIComponent(merchantPolicyNumber)}&recipientEntity=${encodeURIComponent(recipientEntity)}&notes=${encodeURIComponent(notes)}`
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (!data.success) {
+                    Swal.fire({
+                        icon: 'error',
+                        title: isEdit ? 'خطأ في التعديل' : 'خطأ في التسجيل',
+                        text: data.message
+                    });
+                    return;
+                }
+
+                const successTitle = isEdit ? 'تم تعديل بيانات الوصول بنجاح!' : 'تم تسجيل الوصول بنجاح!';
+                let statusMessage = `${successTitle} - الحالة: ${data.status}`;
+                if (data.delayDays > 0) statusMessage += ` (تأخير ${data.delayDays} أيام)`;
+
+                Swal.fire({
+                    icon: 'success',
+                    title: successTitle,
+                    text: statusMessage,
+                    confirmButtonColor: '#28a745'
+                }).then(() => location.reload());
+            })
+            .catch(() => {
+                Swal.fire({
+                    icon: 'error',
+                    title: isEdit ? 'خطأ في التعديل' : 'خطأ في التسجيل',
+                    text: isEdit ? 'حدث خطأ أثناء تعديل بيانات الوصول.' : 'حدث خطأ أثناء تسجيل الوصول.'
+                });
+            });
+        }
+
+        // === وظائف ترتيب الناقل ===
+
+        // فتح مودال ترتيب الناقل
+        function arrangeDelivery(policyId, policyNumber) {
+            fetch(`@Url.Action("GetPolicyWithCarrierDetails", "Orders")?policyId=${policyId}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (!data.success) {
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'خطأ',
+                            text: data.message,
+                            confirmButtonText: 'موافق'
+                        });
+                        return;
+                    }
+
+                    const policy = data.policy;
+
+                    // ملء بيانات البوليصة
+                    document.getElementById('carrierPolicyId').value = policy.id;
+                    document.getElementById('carrierOrderNumber').textContent = policy.orderNumber;
+                    document.getElementById('carrierOrderType').textContent = policy.orderType;
+                    document.getElementById('carrierPolicyNumber').textContent = policy.policyNumber || policy.policyNumber;
+
+                    document.getElementById('carrierRecipientEntity').textContent = policy.recipientEntity || 'غير محدد';
+                    document.getElementById('carrierMaterialType').textContent = policy.materialType || 'غير محدد';
+                    document.getElementById('carrierMerchantPolicyNumber').textContent = policy.merchantPolicyNumber || 'غير محدد';
+
+                    const existingAlert = document.getElementById('carrierExistingAlert');
+                    const submitButton = document.querySelector('#carrierForm button[type="submit"]');
+
+                    if (policy.hasCarrierArrangement && policy.carrierArrangement) {
+                        existingAlert.style.display = 'block';
+
+                        document.getElementById('carrierName').value = policy.carrierArrangement.carrierName || '';
+                        document.getElementById('deliveryDate').value =
+                            policy.carrierArrangement.deliveryDate ? new Date(policy.carrierArrangement.deliveryDate).toISOString().split('T')[0] : '';
+                        document.getElementById('transferDate').value =
+                            policy.carrierArrangement.transferDate ? new Date(policy.carrierArrangement.transferDate).toISOString().split('T')[0] : '';
+                        document.getElementById('carrierNotes').value = policy.carrierArrangement.notes || '';
+
+                        submitButton.innerHTML = '<i class="fas fa-edit"></i> تحديث بيانات الناقل';
+                        submitButton.className = 'btn btn-warning';
+                        document.getElementById('carrierModalLabel').innerHTML = '<i class="fas fa-edit"></i> تعديل بيانات الناقل';
+                    } else {
+                        existingAlert.style.display = 'none';
+
+                        document.getElementById('carrierForm').reset();
+                        document.getElementById('carrierPolicyId').value = policy.id;
+
+                        const today = new Date().toISOString().split('T')[0];
+                        document.getElementById('transferDate').value = today;
+
+                        const tomorrow = new Date();
+                        tomorrow.setDate(tomorrow.getDate() + 1);
+                        document.getElementById('deliveryDate').value = tomorrow.toISOString().split('T')[0];
+
+                        submitButton.innerHTML = '<i class="fas fa-save"></i> حفظ بيانات الناقل';
+                        submitButton.className = 'btn btn-success';
+                        document.getElementById('carrierModalLabel').innerHTML = '<i class="fas fa-truck"></i> ترتيب النقل مع الناقل';
+                    }
+
+                    const modal = new bootstrap.Modal(document.getElementById('carrierModal'));
+                    modal.show();
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'خطأ',
+                        text: 'حدث خطأ أثناء جلب بيانات البوليصة',
+                        confirmButtonText: 'موافق'
+                    });
+                });
+        }
+
+        // معالج إرسال نموذج الناقل
+        document.getElementById('carrierForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+
+            const policyId = document.getElementById('carrierPolicyId').value;
+            const carrierName = document.getElementById('carrierName').value.trim();
+            const deliveryDate = document.getElementById('deliveryDate').value;
+            const transferDate = document.getElementById('transferDate').value;
+            const notes = document.getElementById('carrierNotes').value.trim();
+
+            if (!carrierName || !deliveryDate || !transferDate) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'بيانات ناقصة',
+                    text: 'يرجى ملء جميع الحقول المطلوبة',
+                    confirmButtonText: 'موافق'
+                });
+                return;
+            }
+
+            const deliveryDateObj = new Date(deliveryDate);
+            const transferDateObj = new Date(transferDate);
+
+            if (deliveryDateObj < transferDateObj) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'خطأ في التواريخ',
+                    text: 'تاريخ التسليم لا يمكن أن يكون قبل تاريخ الترحيل',
+                    confirmButtonText: 'موافق',
+                    confirmButtonColor: '#dc3545'
+                });
+                return;
+            }
+
+            const isUpdate = document.getElementById('carrierExistingAlert').style.display !== 'none';
+            const actionText = isUpdate ? 'تحديث' : 'حفظ';
+
+            Swal.fire({
+                title: `تأكيد ${actionText} بيانات الناقل`,
+                html: `
+                    <div style="text-align: right; padding: 15px;">
+                        <h5 style="color: #2c3e50; margin-bottom: 15px;">بيانات الناقل:</h5>
+                        <div style="background: #f8f9fa; padding: 10px; border-radius: 5px; margin-bottom: 8px;">
+                            <strong>اسم الناقل:</strong> ${carrierName}
+                        </div>
+                        <div style="background: #f8f9fa; padding: 10px; border-radius: 5px; margin-bottom: 8px;">
+                            <strong>تاريخ الترحيل:</strong> ${new Date(transferDate).toLocaleDateString('ar-SA')}
+                        </div>
+                        <div style="background: #f8f9fa; padding: 10px; border-radius: 5px; margin-bottom: 8px;">
+                            <strong>تاريخ التسليم:</strong> ${new Date(deliveryDate).toLocaleDateString('ar-SA')}
+                        </div>
+                        ${notes ? `<div style="background: #f8f9fa; padding: 10px; border-radius: 5px;">
+                            <strong>ملاحظات:</strong> ${notes}
+                        </div>` : ''}
+                    </div>
+                `,
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: isUpdate ? '#ffc107' : '#28a745',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: `تأكيد ${actionText}`,
+                cancelButtonText: 'إلغاء',
+                customClass: { popup: 'swal-rtl' }
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    saveCarrierData(policyId, carrierName, deliveryDate, transferDate, notes);
+                }
+            });
+        });
+
+        // حفظ بيانات الناقل
+        function saveCarrierData(policyId, carrierName, deliveryDate, transferDate, notes) {
+            const isUpdate = document.getElementById('carrierExistingAlert').style.display !== 'none';
+            const actionText = isUpdate ? 'تحديث' : 'حفظ';
+
+            Swal.fire({
+                title: `جاري ${actionText} بيانات الناقل...`,
+                html: '<i class="fas fa-truck fa-2x" style="color: #28a745;"></i>',
+                allowOutsideClick: false,
+                showConfirmButton: false
+            });
+
+            const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+
+            fetch('@Url.Action("SaveCarrierArrangement", "Orders")', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'RequestVerificationToken': token
+                },
+                body: `__RequestVerificationToken=${encodeURIComponent(token)}&policyId=${policyId}&carrierName=${encodeURIComponent(carrierName)}&deliveryDate=${encodeURIComponent(deliveryDate)}&transferDate=${encodeURIComponent(transferDate)}&notes=${encodeURIComponent(notes)}`
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    const modal = bootstrap.Modal.getInstance(document.getElementById('carrierModal'));
+                    if (modal) modal.hide();
+
+                    Swal.fire({
+                        icon: 'success',
+                        title: data.message || `تم ${actionText} بيانات الناقل بنجاح`,
+                        html: `
+                            <div style="text-align:right; padding:15px;">
+                                <div style="background:#d4edda; padding:12px; border-radius:8px; border:1px solid #c3e6cb; color:#155724; margin-bottom:12px;">
+                                    <i class="fas fa-check-circle" style="margin-left:8px;"></i>
+                                    <strong>تم ${actionText} بيانات الناقل بنجاح</strong>
+                                </div>
+                                <div style="background:#f8f9fa; padding:12px; border-radius:8px;">
+                                    <p><strong>الناقل:</strong> ${carrierName}</p>
+                                    <p><strong>موعد الترحيل:</strong> ${new Date(transferDate).toLocaleDateString('ar-SA')}</p>
+                                    <p><strong>موعد التسليم المتوقع:</strong> ${new Date(deliveryDate).toLocaleDateString('ar-SA')}</p>
+                                </div>
+                            </div>
+                        `,
+                        confirmButtonText: 'موافق',
+                        confirmButtonColor: '#28a745',
+                        customClass: { popup: 'swal-rtl' }
+                    }).then(() => location.reload());
+                } else {
+                    Swal.fire({
+                        icon: 'error',
+                        title: `خطأ في ${actionText} البيانات`,
+                        text: data.message || 'تعذر إتمام العملية.',
+                        confirmButtonText: 'موافق'
+                    });
+                }
+            })
+            .catch(() => {
+                Swal.fire({
+                    icon: 'error',
+                    title: `خطأ في ${actionText} البيانات`,
+                    text: `حدث خطأ أثناء ${actionText} بيانات الناقل. يرجى المحاولة مرة أخرى.`,
+                    confirmButtonText: 'موافق'
+                });
+            });
+        }
+
+        // التحقق من التواريخ عند تغييرها
+        document.getElementById('transferDate').addEventListener('change', function () {
+            const transferDate = new Date(this.value);
+            const deliveryInput = document.getElementById('deliveryDate');
+            const deliveryDate = new Date(deliveryInput.value);
+
+            if (deliveryInput.value && deliveryDate < transferDate) {
+                const newDeliveryDate = new Date(transferDate);
+                newDeliveryDate.setDate(newDeliveryDate.getDate() + 1);
+                deliveryInput.value = newDeliveryDate.toISOString().split('T')[0];
+
+                const toast = document.createElement('div');
+                toast.className = 'toast align-items-center text-white bg-info border-0';
+                toast.setAttribute('role', 'alert');
+                toast.innerHTML = `
+                    <div class="d-flex">
+                        <div class="toast-body">تم تعديل تاريخ التسليم ليكون بعد تاريخ الترحيل</div>
+                        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+                    </div>`;
+                document.body.appendChild(toast);
+                const bsToast = new bootstrap.Toast(toast);
+                bsToast.show();
+                setTimeout(() => toast.remove(), 5000);
+            }
+        });
+
+        document.getElementById('deliveryDate').addEventListener('change', function () {
+            const transferInput = document.getElementById('transferDate');
+            const transferDate = new Date(transferInput.value);
+            const deliveryDate = new Date(this.value);
+
+            if (transferInput.value && deliveryDate < transferDate) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'تاريخ غير صحيح',
+                    text: 'تاريخ التسليم لا يمكن أن يكون قبل تاريخ الترحيل',
+                    confirmButtonText: 'موافق',
+                    confirmButtonColor: '#ffc107'
+                });
+
+                const newDeliveryDate = new Date(transferDate);
+                newDeliveryDate.setDate(newDeliveryDate.getDate() + 1);
+                this.value = newDeliveryDate.toISOString().split('T')[0];
+            }
+        });
+
+        // === وظائف عرض تفاصيل الناقل ===
+
+        // عرض تفاصيل الناقل
+        function viewCarrierDetails(policyId) {
+            currentViewPolicyId = policyId;
+
+            fetch(`@Url.Action("GetPolicyWithCarrierDetails", "Orders")?policyId=${policyId}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (!data.success) {
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'خطأ',
+                            text: data.message,
+                            confirmButtonText: 'موافق'
+                        });
+                        return;
+                    }
+
+                    const policy = data.policy;
+                    if (!policy.hasCarrierArrangement || !policy.carrierArrangement) {
+                        Swal.fire({
+                            icon: 'info',
+                            title: 'لا توجد بيانات',
+                            text: 'لم يتم ترتيب النقل لهذه البوليصة بعد',
+                            confirmButtonText: 'موافق'
+                        });
+                        return;
+                    }
+
+                    // ملء معلومات البوليصة
+                    document.getElementById('viewOrderNumber').textContent = policy.orderNumber;
+                    document.getElementById('viewPolicyNumber').textContent = policy.policyNumber;
+                    document.getElementById('viewOrderType').textContent = policy.orderType;
+                    document.getElementById('viewRecipientEntity').textContent = policy.recipientEntity || 'غير محدد';
+                    document.getElementById('viewMaterialType').textContent = policy.materialType || 'غير محدد';
+                    document.getElementById('viewMerchantPolicyNumber').textContent = policy.merchantPolicyNumber || 'غير محدد';
+
+                    // معلومات الناقل
+                    const carrier = policy.carrierArrangement;
+                    document.getElementById('viewCarrierName').textContent = carrier.carrierName || '';
+
+                    const transferDate = carrier.transferDate ? new Date(carrier.transferDate) : null;
+                    const deliveryDate = carrier.deliveryDate ? new Date(carrier.deliveryDate) : null;
+                    const today = new Date();
+
+                    document.getElementById('viewTransferDate').textContent = transferDate ? transferDate.toLocaleDateString('ar-SA') : '-';
+                    document.getElementById('viewDeliveryDate').textContent = deliveryDate ? deliveryDate.toLocaleDateString('ar-SA') : '-';
+
+                    // حساب الحالة
+                    let deliveryStatus = '';
+                    let statusClass = '';
+                    if (transferDate && today < transferDate) {
+                        deliveryStatus = 'في انتظار الترحيل';
+                        statusClass = 'text-info';
+                        const remainingDays = Math.ceil((transferDate - today) / (1000 * 60 * 60 * 24));
+                        document.getElementById('viewRemainingDays').textContent = `${remainingDays} يوم حتى الترحيل`;
+                        document.getElementById('transferTimelineItem').className = 'timeline-item pending';
+                        document.getElementById('deliveryTimelineItem').className = 'timeline-item pending';
+                    } else if (transferDate && deliveryDate && today >= transferDate && today < deliveryDate) {
+                        deliveryStatus = 'قيد النقل';
+                        statusClass = 'text-warning';
+                        const remainingDays = Math.ceil((deliveryDate - today) / (1000 * 60 * 60 * 24));
+                        document.getElementById('viewRemainingDays').textContent = `${remainingDays} يوم حتى التسليم`;
+                        document.getElementById('transferTimelineItem').className = 'timeline-item completed';
+                        document.getElementById('deliveryTimelineItem').className = 'timeline-item active';
+                    } else if (deliveryDate && today >= deliveryDate) {
+                        deliveryStatus = 'تم التسليم';
+                        statusClass = 'text-success';
+                        document.getElementById('viewRemainingDays').textContent = 'تم التسليم';
+                        document.getElementById('transferTimelineItem').className = 'timeline-item completed';
+                        document.getElementById('deliveryTimelineItem').className = 'timeline-item completed';
+                    }
+
+                    const statusEl = document.getElementById('viewDeliveryStatus');
+                    statusEl.textContent = deliveryStatus;
+                    statusEl.className = statusClass + ' fw-bold';
+
+                    if (carrier.createdDate) {
+                        const createdDate = new Date(carrier.createdDate);
+                        document.getElementById('viewCreatedDate').textContent = createdDate.toLocaleDateString('ar-SA');
+                    } else {
+                        document.getElementById('viewCreatedDate').textContent = '-';
+                    }
+
+                    // الملاحظات
+                    const notesRow = document.getElementById('viewNotesRow');
+                    if (carrier.notes) {
+                        document.getElementById('viewNotes').textContent = carrier.notes;
+                        notesRow.style.display = 'block';
+                    } else {
+                        notesRow.style.display = 'none';
+                    }
+
+                    // Timeline
+                    document.getElementById('arrivalDateTimeline').textContent = 'تم الوصول';
+                    document.getElementById('transferDateTimeline').textContent = transferDate ? transferDate.toLocaleDateString('ar-SA') : '-';
+                    document.getElementById('deliveryDateTimeline').textContent = deliveryDate ? deliveryDate.toLocaleDateString('ar-SA') : '-';
+
+                    const modal = new bootstrap.Modal(document.getElementById('viewCarrierModal'));
+                    modal.show();
+                })
+                .catch(() => {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'خطأ',
+                        text: 'حدث خطأ أثناء جلب البيانات',
+                        confirmButtonText: 'موافق'
+                    });
+                });
+        }
+
+        // تعديل بيانات الناقل من شاشة العرض
+        function editCarrierFromView() {
+            const viewModal = bootstrap.Modal.getInstance(document.getElementById('viewCarrierModal'));
+            if (viewModal) viewModal.hide();
+            setTimeout(() => arrangeDelivery(currentViewPolicyId, ''), 300);
+        }
+
+        // طباعة تفاصيل الناقل
+        function printCarrierDetails() {
+            const orderNumber = document.getElementById('viewOrderNumber').textContent || '';
+            const policyNumber = document.getElementById('viewPolicyNumber').textContent || '';
+            const carrierName = document.getElementById('viewCarrierName').textContent || '';
+            const transferDate = document.getElementById('viewTransferDate').textContent || '';
+            const deliveryDate = document.getElementById('viewDeliveryDate').textContent || '';
+            const recipientEntity = document.getElementById('viewRecipientEntity').textContent || '';
+            const materialType = document.getElementById('viewMaterialType').textContent || '';
+            const notes = document.getElementById('viewNotes').textContent || '';
+
+            // إنشاء نافذة طباعة
+            const printWindow = window.open('', '_blank');
+            printWindow.document.write(`
+                <!DOCTYPE html>
+                <html dir="rtl" lang="ar">
+                <head>
+                    <meta charset="UTF-8">
+                    <title>تفاصيل ترتيب النقل - ${policyNumber}</title>
+                    <style>
+                        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 20px; }
+                        .header { text-align: center; border-bottom: 2px solid #007bff; padding-bottom: 20px; margin-bottom: 30px; }
+                        .section { margin-bottom: 20px; }
+                        .section-title { background: #f8f9fa; padding: 10px; border-right: 4px solid #007bff; font-weight: bold; }
+                        .detail-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #eee; }
+                        .detail-item:last-child { border-bottom: none; }
+                        .label { font-weight: 600; color: #495057; }
+                        .value { color: #212529; }
+                        @media print { body { margin: 0; } }
+                    </style>
+                </head>
+                <body>
+                    <div class="header">
+                        <h1>تفاصيل ترتيب النقل</h1>
+                        <p>رقم البوليصة: ${policyNumber}</p>
+                        <p>تاريخ الطباعة: ${new Date().toLocaleDateString('ar-SA')}</p>
+                    </div>
+                    
+                    <div class="section">
+                        <div class="section-title">معلومات الطلبية والبوليصة</div>
+                        <div class="detail-item"><span class="label">رقم الطلبية:</span><span class="value">${orderNumber}</span></div>
+                        <div class="detail-item"><span class="label">رقم البوليصة:</span><span class="value">${policyNumber}</span></div>
+                        <div class="detail-item"><span class="label">الجهة المستلمة:</span><span class="value">${recipientEntity}</span></div>
+                        <div class="detail-item"><span class="label">نوع المواد:</span><span class="value">${materialType}</span></div>
+                    </div>
+                    
+                    <div class="section">
+                        <div class="section-title">معلومات الناقل</div>
+                        <div class="detail-item"><span class="label">اسم الناقل:</span><span class="value">${carrierName}</span></div>
+                        <div class="detail-item"><span class="label">تاريخ الترحيل:</span><span class="value">${transferDate}</span></div>
+                        <div class="detail-item"><span class="label">تاريخ التسليم المتوقع:</span><span class="value">${deliveryDate}</span></div>
+                        ${notes ? `<div class="detail-item"><span class="label">ملاحظات:</span><span class="value">${notes}</span></div>` : ''}
+                    </div>
+                </body>
+                </html>
+            `);
+            printWindow.document.close();
+            printWindow.print();
+        }
+
+        // === وظائف إضافية ===
+
+        // حذف البوليصة
+        function deletePolicy(policyId, policyNumber) {
+            Swal.fire({
+                title: 'تأكيد الحذف',
+                html: `
+                    <div style="text-align: right; padding: 15px;">
+                        <p style="color: #dc3545; font-weight: bold; margin-bottom: 15px;">
+                            هل أنت متأكد من حذف البوليصة؟
+                        </p>
+                        <div style="background: #f8d7da; padding: 12px; border-radius: 8px; border: 1px solid #f5c6cb; color: #721c24;">
+                            <strong>رقم البوليصة:</strong> ${policyNumber}
+                        </div>
+                        <p style="color: #6c757d; margin-top: 15px; font-size: 0.9rem;">
+                            تحذير: هذا الإجراء لا يمكن التراجع عنه وسيتم حذف جميع البيانات المرتبطة بالبوليصة
+                        </p>
+                    </div>
+                `,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#dc3545',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'نعم، احذف',
+                cancelButtonText: 'إلغاء',
+                customClass: { popup: 'swal-rtl' }
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+
+                    Swal.fire({
+                        title: 'جاري الحذف...',
+                        allowOutsideClick: false,
+                        didOpen: () => Swal.showLoading()
+                    });
+
+                    fetch('@Url.Action("DeletePolicy", "Orders")', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'RequestVerificationToken': token
+                        },
+                        body: `__RequestVerificationToken=${encodeURIComponent(token)}&policyId=${policyId}`
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.success) {
+                            Swal.fire({
+                                icon: 'success',
+                                title: 'تم الحذف بنجاح',
+                                text: 'تم حذف البوليصة وجميع البيانات المرتبطة بها',
+                                confirmButtonColor: '#28a745'
+                            }).then(() => location.reload());
+                        } else {
+                            Swal.fire({
+                                icon: 'error',
+                                title: 'خطأ في الحذف',
+                                text: data.message || 'لم يتم حذف البوليصة',
+                                confirmButtonText: 'موافق'
+                            });
+                        }
+                    })
+                    .catch(() => {
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'خطأ في الحذف',
+                            text: 'حدث خطأ أثناء حذف البوليصة',
+                            confirmButtonText: 'موافق'
+                        });
+                    });
+                }
+            });
+        }
+
+    </script>
+}
